@@ -1,5 +1,8 @@
 import assert from 'node:assert'
-import {existsSync, readFileSync} from 'node:fs'
+import {existsSync, readFileSync, mkdtempSync, rmSync} from 'node:fs'
+import {execFileSync, spawnSync} from 'node:child_process'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {describe, it} from 'node:test'
 import * as YAML from 'yaml'
 
@@ -21,6 +24,8 @@ type Workflow = {
     {
       permissions?: Record<string, string>
       environment?: string
+      needs?: string[]
+      outputs?: Record<string, string>
       steps: WorkflowStep[]
     }
   >
@@ -150,6 +155,22 @@ describe('workflows', () => {
       'terraform-plans-${{ github.event.pull_request.head.sha || github.sha }}'
     )
     assert.equal(uploadStep.with?.path, 'terraform/TERRAFORM_PLANS.md')
+    assert.equal(
+      plan.jobs.classify.outputs?.warnings,
+      '${{ steps.classify.outputs.warnings }}'
+    )
+    assert.ok(plan.jobs.comment.needs?.includes('classify'))
+    const showStep = commentSteps.find(
+      step => step.name === 'Show terraform plans'
+    )!
+    assert.equal(
+      showStep.env?.CLASSIFICATION_WARNINGS,
+      '${{ needs.classify.outputs.warnings }}'
+    )
+    assert.match(
+      showStep.run ?? '',
+      /printf.*CLASSIFICATION_WARNINGS.*TERRAFORM_PLANS\.md/
+    )
   })
 
   it('publishes apply targets and reviewed plan summaries', () => {
@@ -225,7 +246,7 @@ describe('workflows', () => {
       "github.event.inputs['draft-run'] != 'true'"
     )
     assert.equal(
-      generateTokenStep.with?.app_id,
+      generateTokenStep.with?.['app-id'],
       '${{ secrets.RW_GITHUB_APP_ID }}'
     )
     assert.ok(checkoutStep)
@@ -237,10 +258,10 @@ describe('workflows', () => {
       "steps.config-modified.outputs.this == 'true' && github.event.inputs['draft-run'] != 'true'"
     )
     assert.equal(
-      configureGitStep.env?.GITHUB_MGMT_APP_ID,
-      '${{ secrets.RW_GITHUB_APP_ID }}'
+      configureGitStep.env?.APP_SLUG,
+      '${{ steps.token.outputs.app-slug }}'
     )
-    assert.match(configureGitStep.run ?? '', /github-mgmt\[bot\]/)
+    assert.match(configureGitStep.run ?? '', /gh api/)
     assert.ok(createPullRequestStep)
     assert.equal(
       createPullRequestStep.env?.GITHUB_TOKEN,
@@ -285,6 +306,152 @@ describe('workflows', () => {
     assert.equal(
       createPullRequestStep.if,
       "steps.config-modified.outputs.this == 'true' && github.event.inputs['draft-run'] != 'true'"
+    )
+  })
+
+  it('configures the actual app bot user ID in commit identity', () => {
+    const step = workflow('update-members.yml').jobs.update.steps.find(
+      step => step.name === 'Configure git user'
+    )!
+    const dir = mkdtempSync(join(tmpdir(), 'bot-identity-'))
+    const env = {
+      ...process.env,
+      APP_SLUG: 'custom-management',
+      GIT_CONFIG_GLOBAL: join(dir, 'gitconfig')
+    }
+    try {
+      execFileSync(
+        'bash',
+        [
+          '-e',
+          '-c',
+          `gh() { [[ "$*" == 'api users/custom-management[bot] --jq .id' ]] || return 1; echo 12345; };\n${step.run}`
+        ],
+        {env}
+      )
+      assert.equal(
+        execFileSync('git', ['config', '--global', 'user.email'], {
+          env,
+          encoding: 'utf8'
+        }).trim(),
+        '12345+custom-management[bot]@users.noreply.github.com'
+      )
+      assert.equal(
+        execFileSync('git', ['config', '--global', 'user.name'], {
+          env,
+          encoding: 'utf8'
+        }).trim(),
+        'custom-management[bot]'
+      )
+    } finally {
+      rmSync(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('validates and converts a batch, reporting partial failures', () => {
+    const report = workflow('convert-member-to-outside-collaborator.yml')
+    assert.deepEqual(Object.keys(report.on), ['workflow_dispatch'])
+    const job = report.jobs.convert
+    assert.equal(job.environment, 'write-allow-destroy')
+    const validateStep = job.steps.find(
+      step => step.name === 'Validate conversion request'
+    )!
+    assert.equal(validateStep.env?.ALLOW_DESTROY, '${{ vars.ALLOW_DESTROY }}')
+    const step = job.steps.find(step => step.name === 'Convert members')!
+    assert.equal(step.env?.USERNAMES, '${{ steps.validate.outputs.usernames }}')
+    const dir = mkdtempSync(join(tmpdir(), 'conversion-'))
+    const env = {
+      ...process.env,
+      ORGANIZATION: 'example',
+      USERNAMES: 'alice bob carol',
+      GITHUB_OUTPUT: join(dir, 'output'),
+      GITHUB_STEP_SUMMARY: join(dir, 'summary')
+    }
+    const api = `gh() {
+      case "$*" in
+        'api orgs/example/memberships/alice --jq .state'|'api orgs/example/memberships/carol --jq .state') echo active ;;
+        'api orgs/example/memberships/bob --jq .state') echo "$MEMBERSHIP_STATE" ;;
+        'api --method PUT orgs/example/outside_collaborators/alice -F async=false') echo CONVERTED-alice ;;
+        'api --method PUT orgs/example/outside_collaborators/bob -F async=false') [[ "$FAIL_BOB" != true ]] || return 1; echo CONVERTED-bob ;;
+        'api --method PUT orgs/example/outside_collaborators/carol -F async=false') echo CONVERTED-carol ;;
+        *) return 1 ;;
+      esac
+    };\n`
+    try {
+      for (const value of ['', 'false', 'TRUE']) {
+        const invalid = spawnSync('bash', ['-e', '-c', validateStep.run!], {
+          env: {...env, ALLOW_DESTROY: value}
+        })
+        assert.notEqual(invalid.status, 0)
+      }
+      execFileSync('bash', ['-e', '-c', validateStep.run!], {
+        env: {
+          ...env,
+          ALLOW_DESTROY: 'true',
+          USERNAMES: 'Bob,alice\nALICE\tcarol'
+        }
+      })
+      assert.equal(
+        readFileSync(env.GITHUB_OUTPUT, 'utf8'),
+        'usernames=alice bob carol\n'
+      )
+      for (const usernames of [
+        '',
+        ' , \n\t',
+        'alice bad/name',
+        'alice $(whoami)'
+      ]) {
+        const invalid = spawnSync('bash', ['-e', '-c', validateStep.run!], {
+          env: {...env, ALLOW_DESTROY: 'true', USERNAMES: usernames}
+        })
+        assert.notEqual(invalid.status, 0)
+      }
+      const result = execFileSync('bash', ['-e', '-c', api + step.run], {
+        env: {...env, MEMBERSHIP_STATE: 'active'},
+        encoding: 'utf8'
+      })
+      assert.equal(
+        result.trim(),
+        'CONVERTED-alice\nCONVERTED-bob\nCONVERTED-carol'
+      )
+      assert.match(
+        readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'),
+        /Sync.*workspaces=example/
+      )
+      rmSync(env.GITHUB_STEP_SUMMARY)
+      const pending = spawnSync('bash', ['-e', '-c', api + step.run], {
+        env: {...env, MEMBERSHIP_STATE: 'pending'},
+        encoding: 'utf8'
+      })
+      assert.notEqual(pending.status, 0)
+      assert.doesNotMatch(pending.stdout, /CONVERTED/)
+      assert.equal(existsSync(env.GITHUB_STEP_SUMMARY), false)
+      const denied = spawnSync('bash', ['-e', '-c', api + step.run], {
+        env: {...env, MEMBERSHIP_STATE: 'active', FAIL_BOB: 'true'},
+        encoding: 'utf8'
+      })
+      assert.notEqual(denied.status, 0)
+      assert.equal(denied.stdout.trim(), 'CONVERTED-alice')
+      const summary = readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8')
+      assert.match(summary, /Converted: alice/)
+      assert.match(summary, /Failed: bob.*later users were not attempted/)
+      assert.doesNotMatch(summary, /Converted: bob|Converted: carol/)
+    } finally {
+      rmSync(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('loads the access report helper in a fresh process without a preloaded metadata polyfill', () => {
+    execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx/esm',
+        '--input-type=module',
+        '--eval',
+        "await import('./src/actions/shared/describe-access-changes.ts')"
+      ],
+      {stdio: 'pipe'}
     )
   })
 })

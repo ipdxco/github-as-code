@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- temporary manual batch member-to-outside-collaborator conversion workflow, with copyable username lists in Plan warnings and an Apply guard for membership removals retaining direct public repository access; retained team membership or direct private access still fails both Plan and Apply before workaround instructions are offered; includes conversion/Sync recovery instructions pending provider #3608 adoption
 - allow-destroy workflow environments for guarded repository and membership deletion plans/applies
 - shared action for adding a collaborator to all repositories
 - clean workflow which removes resources from state
@@ -64,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - switched from npm to pnpm
 
 ### Fixed
+- manual access report startup now loads reflect-metadata before resource decorators
+- Update Members commit attribution uses the configured app slug and bot user ID instead of a hard-coded name and App ID
 - repository collaborator permission detection during sync
 - GraphQL branch protection lookup now passes repository owner and name as variables
 - workflow-dispatch git user email configuration

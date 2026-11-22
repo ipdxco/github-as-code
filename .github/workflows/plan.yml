@@ -57,6 +57,7 @@ jobs:
     environment: read
     outputs:
       matrix: ${{ steps.classify.outputs.matrix }}
+      warnings: ${{ steps.classify.outputs.warnings }}
     env:
       TF_IN_AUTOMATION: 1
       TF_INPUT: 0
@@ -186,7 +187,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
   comment:
-    needs: [prepare, plan]
+    needs: [prepare, classify, plan]
     if: github.event_name == 'pull_request_target'
     permissions:
       contents: read
@@ -221,7 +222,10 @@ jobs:
         with:
           path: terraform
       - name: Show terraform plans
+        env:
+          CLASSIFICATION_WARNINGS: ${{ needs.classify.outputs.warnings }}
         run: |
+          printf '%s\n\n' "${CLASSIFICATION_WARNINGS}" > TERRAFORM_PLANS.md
           for plan in $(find . -type f -name '*.tfplan'); do
             echo "<details><summary>$(basename "${plan}" '.tfplan')</summary>" >> TERRAFORM_PLANS.md
             echo '' >> TERRAFORM_PLANS.md

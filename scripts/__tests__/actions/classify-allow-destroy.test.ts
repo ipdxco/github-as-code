@@ -1,9 +1,13 @@
 import 'reflect-metadata'
 
-import {describe, it} from 'node:test'
+import {describe, it, mock} from 'node:test'
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import assert from 'node:assert'
 import {
   describeWorkspaceClassification,
+  classifyWorkspaces,
   getEnvironment,
   getAllowDestroyReasons,
   hasAllowDestroyChange,
@@ -272,47 +276,91 @@ teams:
     )
   })
 
-  it('fails when removing a member who keeps direct private repository access', async () => {
-    setManagedResourceTypes(['github_membership'])
+  for (const mode of ['read', 'write'] as const) {
+    for (const visibility of ['private', undefined]) {
+      it(`fails in ${mode} for retained ${visibility ?? 'unspecified visibility'} repository access`, async () => {
+        setManagedResourceTypes(['github_membership'])
 
-    await assert.rejects(
-      validateRemovedMembersHaveNoDanglingAccess(
-        new Config(`
+        await assert.rejects(
+          validateRemovedMembersHaveNoDanglingAccess(
+            new Config(`
 repositories:
   private-repo:
     collaborators:
       pull:
         - removed
-    visibility: private
+${visibility === undefined ? '' : `    visibility: ${visibility}`}
 `),
-        state({
-          values: {
-            root_module: {
-              resources: [
-                {
-                  mode: 'managed',
-                  type: 'github_membership',
-                  values: {username: 'removed', role: 'member'}
+            state({
+              values: {
+                root_module: {
+                  resources: [
+                    {
+                      mode: 'managed',
+                      type: 'github_membership',
+                      values: {username: 'removed', role: 'member'}
+                    }
+                  ]
                 }
-              ]
-            }
-          }
-        })
-      ),
-      /removed still has direct access to private repository private-repo/
-    )
+              }
+            }),
+            mode
+          ),
+          /removed still has direct access to private repository private-repo/
+        )
+      })
+    }
+  }
+
+  it('rejects private access before offering a workaround for public access', async () => {
+    setManagedResourceTypes(['github_membership'])
+    const config = new Config(`
+repositories:
+  private-repo:
+    visibility: private
+    collaborators:
+      pull: [alice]
+  public-repo:
+    visibility: public
+    collaborators:
+      push: [bob]
+`)
+    const before = state({
+      values: {
+        root_module: {
+          resources: ['alice', 'bob'].map(username => ({
+            mode: 'managed',
+            type: 'github_membership',
+            values: {username, role: 'member'}
+          }))
+        }
+      }
+    })
+    for (const mode of ['read', 'write'] as const) {
+      await assert.rejects(
+        validateRemovedMembersHaveNoDanglingAccess(config, before, mode),
+        (error: Error) => {
+          assert.match(
+            error.message,
+            /alice still has direct access to private repository private-repo/
+          )
+          assert.doesNotMatch(
+            error.message,
+            /conversion|usernames input|Run Sync/
+          )
+          return true
+        }
+      )
+    }
   })
 
-  it('allows member removal when team and private direct access are removed too', async () => {
+  it('allows member removal when all team and direct access are removed too', async () => {
     setManagedResourceTypes(['github_membership'])
 
     await validateRemovedMembersHaveNoDanglingAccess(
       new Config(`
 repositories:
   public-repo:
-    collaborators:
-      pull:
-        - removed
     visibility: public
 `),
       state({
@@ -342,6 +390,161 @@ repositories:
           }
         }
       })
+    )
+  })
+
+  it('warns on Plan and blocks Apply for retained public access', async () => {
+    setManagedResourceTypes(['github_membership'])
+    const config = new Config(
+      'repositories:\n  retained:\n    visibility: public\n    collaborators:\n      push: [alice]\n'
+    )
+    const before = state({
+      values: {
+        root_module: {
+          resources: [
+            {
+              mode: 'managed',
+              type: 'github_membership',
+              values: {username: 'Alice', role: 'member'}
+            },
+            {
+              mode: 'managed',
+              type: 'github_repository',
+              values: {name: 'retained', visibility: 'private'}
+            }
+          ]
+        }
+      }
+    })
+    const warning = await validateRemovedMembersHaveNoDanglingAccess(
+      config,
+      before,
+      'read',
+      'example'
+    )
+    assert.match(warning ?? '', /alice: retained/)
+    assert.match(warning ?? '', /organization=example/)
+    assert.match(warning ?? '', /Run Sync/)
+    assert.match(warning ?? '', /fresh Plan/)
+    await assert.rejects(
+      validateRemovedMembersHaveNoDanglingAccess(
+        config,
+        before,
+        'write',
+        'example'
+      ),
+      /Sync rewrites YAML from live GitHub.*can be lost/
+    )
+    const synced = state({values: {root_module: {resources: []}}})
+    assert.equal(
+      await validateRemovedMembersHaveNoDanglingAccess(config, synced, 'write'),
+      undefined
+    )
+    setManagedResourceTypes([])
+    assert.equal(
+      await validateRemovedMembersHaveNoDanglingAccess(config, before, 'write'),
+      undefined
+    )
+  })
+
+  it('publishes conversion instructions before routing Plan and before failing Apply', async () => {
+    setManagedResourceTypes(['github_membership'])
+    const config = new Config(
+      'repositories:\n  retained:\n    visibility: public\n    collaborators:\n      push: [alice]\n'
+    )
+    const before = state({
+      values: {
+        root_module: {
+          resources: [
+            {
+              mode: 'managed',
+              type: 'github_membership',
+              values: {username: 'alice', role: 'member'}
+            }
+          ]
+        }
+      }
+    })
+    const configMock = mock.method(Config, 'FromPath', () => config)
+    const stateMock = mock.method(State, 'New', async () => before)
+    const dir = mkdtempSync(join(tmpdir(), 'classification-'))
+    const originalSummary = process.env.GITHUB_STEP_SUMMARY
+    const originalOutput = process.env.GITHUB_OUTPUT
+    try {
+      process.env.GITHUB_STEP_SUMMARY = join(dir, 'summary')
+      process.env.GITHUB_OUTPUT = join(dir, 'output')
+      writeFileSync(process.env.GITHUB_OUTPUT, '')
+      const matrix = await classifyWorkspaces({
+        mode: 'read',
+        workspaces: ['example'],
+        githubDir: dir
+      })
+      assert.equal(matrix.include[0].environment, 'read-allow-destroy')
+      assert.match(
+        readFileSync(process.env.GITHUB_STEP_SUMMARY, 'utf8'),
+        /Convert Member to Outside Collaborator/
+      )
+      assert.match(
+        readFileSync(process.env.GITHUB_OUTPUT, 'utf8'),
+        /warnings[\s\S]*alice: retained/
+      )
+      await assert.rejects(
+        classifyWorkspaces({
+          mode: 'write',
+          workspaces: ['example'],
+          githubDir: dir
+        }),
+        /Apply is blocked/
+      )
+      assert.match(
+        readFileSync(process.env.GITHUB_STEP_SUMMARY, 'utf8'),
+        /Classification blocked: example[\s\S]*unapplied changes/
+      )
+    } finally {
+      configMock.mock.restore()
+      stateMock.mock.restore()
+      if (originalSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY
+      else process.env.GITHUB_STEP_SUMMARY = originalSummary
+      if (originalOutput === undefined) delete process.env.GITHUB_OUTPUT
+      else process.env.GITHUB_OUTPUT = originalOutput
+      rmSync(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('provides a copyable batch containing only removed members retaining direct access', async () => {
+    setManagedResourceTypes(['github_membership'])
+    const config = new Config(
+      'members:\n  member: [kept]\nrepositories:\n  retained:\n    visibility: public\n    collaborators:\n      push: [bob, alice, kept, external]\n'
+    )
+    const before = state({
+      values: {
+        root_module: {
+          resources: ['Bob', 'Alice', 'kept', 'removed'].map(username => ({
+            mode: 'managed',
+            type: 'github_membership',
+            values: {username, role: 'member'}
+          }))
+        }
+      }
+    })
+    const warning = await validateRemovedMembersHaveNoDanglingAccess(
+      config,
+      before,
+      'read',
+      'example'
+    )
+    assert.match(
+      warning ?? '',
+      /usernames input:\n\n {3}```text\n {3}alice bob\n {3}```/
+    )
+    await assert.rejects(
+      validateRemovedMembersHaveNoDanglingAccess(
+        config,
+        before,
+        'write',
+        'example'
+      ),
+      /usernames input:\n\n {3}```text\n {3}alice bob\n {3}```/
     )
   })
 })

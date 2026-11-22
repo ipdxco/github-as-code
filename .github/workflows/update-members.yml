@@ -61,12 +61,12 @@ jobs:
       - name: Generate app token
         if: github.event.inputs['draft-run'] != 'true'
         id: token
-        uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
-          app_id: ${{ secrets.RW_GITHUB_APP_ID }}
-          installation_retrieval_mode: id
-          installation_retrieval_payload: ${{ secrets[format('RW_GITHUB_APP_INSTALLATION_ID_{0}', github.repository_owner)] || secrets.RW_GITHUB_APP_INSTALLATION_ID }}
-          private_key: ${{ secrets.RW_GITHUB_APP_PEM_FILE }}
+          app-id: ${{ secrets.RW_GITHUB_APP_ID }}
+          private-key: ${{ secrets.RW_GITHUB_APP_PEM_FILE }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
       - name: Checkout with app token
         if: github.event.inputs['draft-run'] != 'true'
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -156,10 +156,14 @@ jobs:
       - name: Configure git user
         if: steps.config-modified.outputs.this == 'true' && github.event.inputs['draft-run'] != 'true'
         env:
-          GITHUB_MGMT_APP_ID: ${{ secrets.RW_GITHUB_APP_ID }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
         run: |
-          git config --global user.name "github-mgmt[bot]"
-          git config --global user.email "${GITHUB_MGMT_APP_ID}+github-mgmt[bot]@users.noreply.github.com"
+          bot_login="${APP_SLUG}[bot]"
+          bot_id="$(gh api "users/${bot_login}" --jq '.id')"
+          [[ "${bot_id}" =~ ^[0-9]+$ ]]
+          git config --global user.name "${bot_login}"
+          git config --global user.email "${bot_id}+${bot_login}@users.noreply.github.com"
       - name: Create draft pull request
         if: steps.config-modified.outputs.this == 'true' && github.event.inputs['draft-run'] != 'true'
         env:

@@ -157,6 +157,7 @@
 
 ## Member Update Workflows
 
+- [ ] Membership removals retaining team membership or direct private repository access fail both Plan and Apply. After resolving those errors, for removals retaining direct public repository access, follow the [temporary outside-collaborator conversion procedure](HOWTOS.md#convert-a-member-to-an-outside-collaborator-while-retaining-repository-access). Plan warns and Apply blocks until conversion and Sync complete. The conversion workflow requires the RW GitHub App's Members write permission in the target organization and the guarded `write-allow-destroy` environment.
 - [ ] Use `Update Members` to create a draft PR that removes selected members from teams and repository collaborators in `github/$ORGANIZATION_NAME.yml`. The workflow requires either `cutoff-date` or `only`, supports `ignore` and `limit`, can retain effective public repository access by converting that access to direct public repository collaborators, and can optionally remove selected users from organization membership in the YAML config.
 - [ ] Review and merge the draft PR through the normal GitHub Management PR flow.
 

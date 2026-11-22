@@ -1,3 +1,5 @@
+import 'reflect-metadata'
+
 import {Config} from '../../yaml/config.js'
 import {State} from '../../terraform/state.js'
 import * as core from '@actions/core'
@@ -139,7 +141,9 @@ export function describeAccessChanges(state: State, config: Config): string {
         afterAccess?.role === undefined
       ) {
         if (afterAccess?.isOutsideCollaborator) {
-          userLines.push('  - will become an outside collaborator')
+          userLines.push(
+            '  - will become an outside collaborator (requires manual conversion and Sync before Apply)'
+          )
         } else {
           userLines.push('  - will leave the organization')
         }
