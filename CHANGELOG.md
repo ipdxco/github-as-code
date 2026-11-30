@@ -21,9 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - shared action for adding a label to all repositories
 - issue_label support
 - new args for repositories and branch protection rules
-- plan-time check that repository collaborator and team permissions are ones GitHub accepts (`pull`, `triage`, `push`, `maintain`, `admin`, or a role listed in `custom_repository_roles` in `locals_override.tf`), with a hint when the GitHub UI role name (`read`, `write`) is used
+- plan-time check that repository collaborator and team permissions are GitHub built-in roles (`pull`, `triage`, `moderate`, `push`, `maintain`, `admin`) or custom roles listed in `custom_repository_roles`, with a hint when a GitHub UI role name (`read`, `write`) is used
 
 ### Changed
+- **BREAKING**: if your YAML grants custom repository roles to collaborators or teams, list them in `custom_repository_roles` in `terraform/locals_override.tf` before upgrading, or plans will fail (the Plan workflow uses the base branch's Terraform files, so merge the `locals_override.tf` change before any PR that grants a new custom role)
 - workflows: added separate GitHub Actions environments for reading organization state, writing organization state, and pushing repository changes
 - workflows: pin third-party actions to latest release SHAs and replan from the merged commit before applying
 - docs: update template repository references from `github-mgmt-template` to `github-as-code`

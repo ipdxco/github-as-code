@@ -113,10 +113,10 @@ resource "github_repository_collaborator" "this" {
   lifecycle {
     ignore_changes = []
 
-    # Resources imported through var.resources come from GitHub, so only the YAML config is checked.
+    # var.resources is only set by the sync script's terraform import, which has no YAML permission to check.
     precondition {
       condition     = var.resources != null || contains(local.repository_permissions, each.value.permission)
-      error_message = "repositories.${each.value.repository}.collaborators.${each.value.permission} in github/${local.organization}.yml: \"${each.value.permission}\" is not a repository permission GitHub accepts, so granting it to collaborator \"${each.value.username}\" would fail on apply.${contains(keys(local.repository_permission_hints), each.value.permission) ? " Use \"${local.repository_permission_hints[each.value.permission]}\" instead." : ""} Valid permissions: ${join(", ", local.repository_permissions)}. To use a custom repository role, add it to local.custom_repository_roles in terraform/locals_override.tf."
+      error_message = "repositories.${each.value.repository}.collaborators.${each.value.permission} in github/${local.organization}.yml: \"${each.value.permission}\" (granted to collaborator \"${try(each.value.username, each.key)}\") is not a repository permission this configuration allows.${contains(keys(local.repository_permission_hints), each.value.permission) ? " Use \"${local.repository_permission_hints[each.value.permission]}\" instead." : ""} Valid permissions: ${join(", ", local.repository_permissions)}. To use a custom repository role that exists in GitHub, add it to local.custom_repository_roles in terraform/locals_override.tf."
     }
   }
 }
@@ -195,10 +195,10 @@ resource "github_team_repository" "this" {
   lifecycle {
     ignore_changes = []
 
-    # Resources imported through var.resources come from GitHub, so only the YAML config is checked.
+    # var.resources is only set by the sync script's terraform import, which has no YAML permission to check.
     precondition {
       condition     = var.resources != null || contains(local.repository_permissions, each.value.permission)
-      error_message = "repositories.${each.value.repository}.teams.${each.value.permission} in github/${local.organization}.yml: \"${each.value.permission}\" is not a repository permission GitHub accepts, so granting it to team \"${each.value.team}\" would fail on apply.${contains(keys(local.repository_permission_hints), each.value.permission) ? " Use \"${local.repository_permission_hints[each.value.permission]}\" instead." : ""} Valid permissions: ${join(", ", local.repository_permissions)}. To use a custom repository role, add it to local.custom_repository_roles in terraform/locals_override.tf."
+      error_message = "repositories.${each.value.repository}.teams.${each.value.permission} in github/${local.organization}.yml: \"${each.value.permission}\" (granted to team \"${try(each.value.team, each.value.team_id)}\") is not a repository permission this configuration allows.${contains(keys(local.repository_permission_hints), each.value.permission) ? " Use \"${local.repository_permission_hints[each.value.permission]}\" instead." : ""} Valid permissions: ${join(", ", local.repository_permissions)}. To use a custom repository role that exists in GitHub, add it to local.custom_repository_roles in terraform/locals_override.tf."
     }
   }
 }
