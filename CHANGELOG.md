@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - shared action for adding a label to all repositories
 - issue_label support
 - new args for repositories and branch protection rules
+- plan-time check that repository collaborator and team permissions are ones GitHub accepts (`pull`, `triage`, `push`, `maintain`, `admin`, or a role listed in `custom_repository_roles` in `locals_override.tf`), with a hint when the GitHub UI role name (`read`, `write`) is used
 
 ### Changed
 - workflows: added separate GitHub Actions environments for reading organization state, writing organization state, and pushing repository changes
