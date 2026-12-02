@@ -1,0 +1,8 @@
+repositories:
+  demo:
+    collaborators:
+      read: [alice]
+    teams:
+      write: [developers]
+teams:
+  developers: {}

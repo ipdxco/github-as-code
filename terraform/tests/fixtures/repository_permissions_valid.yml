@@ -1,0 +1,25 @@
+repositories:
+  active:
+    collaborators:
+      admin: [alice]
+      maintain: [bob]
+      moderate: [carol]
+      push: [dave]
+      triage: [erin]
+      pull: [frank]
+    teams:
+      admin: [admins]
+      maintain: [maintainers]
+      moderate: [moderators]
+      push: [developers]
+      triage: [triagers]
+      pull: [readers]
+  old:
+    archived: true
+teams:
+  admins: {}
+  maintainers: {}
+  moderators: {}
+  developers: {}
+  triagers: {}
+  readers: {}

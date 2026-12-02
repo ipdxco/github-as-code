@@ -1,0 +1,8 @@
+repositories:
+  demo:
+    collaborators:
+      security-auditor: [alice]
+    teams:
+      security-auditor: [auditors]
+teams:
+  auditors: {}

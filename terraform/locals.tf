@@ -4,6 +4,15 @@ locals {
   advanced_security = false
   config            = yamldecode(file("${path.module}/../github/${local.organization}.yml"))
   state             = jsondecode(file("${path.module}/${local.organization}.tfstate.json"))
+  # Custom repository roles already created in the GitHub organization that collaborators and teams can be granted, in addition to GitHub's built-in roles.
+  custom_repository_roles = []
+  # GitHub's built-in repository roles by API name (Read is pull, Write is push), followed by the custom ones.
+  repository_permissions = concat(["pull", "triage", "moderate", "push", "maintain", "admin"], local.custom_repository_roles)
+  # Role names from the GitHub UI that people often write instead of the API name.
+  repository_permission_hints = {
+    "read"  = "pull"
+    "write" = "push"
+  }
   ignore = {
     "repositories" = []
     "teams"        = []

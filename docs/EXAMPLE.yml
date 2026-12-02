@@ -44,7 +44,7 @@ repositories: # This group defines repositories (https://registry.terraform.io/p
           contexts:
             - Comment
           strict: true
-    collaborators: # This group defines repository collaborators (https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository_collaborator)
+    collaborators: # This group defines repository collaborators (https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository_collaborator); keys are API permission names, so use pull for Read and push for Write
       admin: # This array defines repository collaborators with permission=admin
         - peter
       maintain: # This array defines repository collaborators with permission=maintain
@@ -52,7 +52,7 @@ repositories: # This group defines repositories (https://registry.terraform.io/p
       push: [] # This array defines repository collaborators with permission=push
       triage: [] # This array defines repository collaborators with permission=triage
       pull: [] # This array defines repository collaborators with permission=pull
-    teams: # This group defines teams with access to the repository (https://registry.terraform.io/providers/integrations/github/latest/docs/resources/team_repository)
+    teams: # This group defines teams with access to the repository (https://registry.terraform.io/providers/integrations/github/latest/docs/resources/team_repository); keys are API permission names, so use pull for Read and push for Write
       admin: [] # This array defines teams with permission=admin
       maintain: [] # This array defines teams with permission=maintain
       push: # This array defines teams with permission=push
