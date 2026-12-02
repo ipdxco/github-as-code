@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - issue_label support
 - new args for repositories and branch protection rules
 - plan-time check that repository collaborator and team permissions are GitHub built-in roles (`pull`, `triage`, `moderate`, `push`, `maintain`, `admin`) or custom roles listed in `custom_repository_roles`, with a hint when a GitHub UI role name (`read`, `write`) is used
+- Test workflow that runs `terraform fmt -check` and the Terraform tests in `terraform/tests` (with a mocked GitHub provider) on changes to `terraform/`
 
 ### Changed
 - **BREAKING**: if your YAML grants custom repository roles to collaborators or teams, list them in `custom_repository_roles` in `terraform/locals_override.tf` before upgrading, or plans will fail (the Plan workflow uses the base branch's Terraform files, so merge the `locals_override.tf` change before any PR that grants a new custom role)

@@ -1,0 +1,43 @@
+name: Test
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/test.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'terraform/**'
+      - '.github/workflows/test.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    permissions:
+      contents: read
+    name: Terraform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup terraform
+        uses: hashicorp/setup-terraform@5e8dbf3c6d9deaf4193ca7a8fb23f2ac83bb6c85 # v4.0.0
+        with:
+          terraform_version: 1.12.0
+          terraform_wrapper: false
+      - name: Check terraform formatting
+        run: terraform fmt -check terraform terraform/tests terraform/tests/fixtures
+      - name: Run terraform tests
+        run: terraform/tests/run.sh
