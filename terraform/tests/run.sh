@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs each tests/<case>.tftest.hcl against a scratch copy of this module whose
 # github/<case>.yml comes from tests/fixtures/<case>.yml. A case can also
-# provide tests/fixtures/<case>.tfstate.json (state the config reads, such as
+# provide tests/fixtures/<case>.state.json (state the config reads, such as
 # grants on archived repositories) and tests/fixtures/<case>_override.tf
 # (copied into the module, such as extra locals). The GitHub provider is
 # mocked, so no credentials or network access to GitHub are needed.
@@ -21,8 +21,8 @@ status=0
 for test in tests/*.tftest.hcl; do
   name="$(basename "$test" .tftest.hcl)"
   cp "tests/fixtures/$name.yml" "../github/$name.yml"
-  if [[ -f "tests/fixtures/$name.tfstate.json" ]]; then
-    cp "tests/fixtures/$name.tfstate.json" "$name.tfstate.json"
+  if [[ -f "tests/fixtures/$name.state.json" ]]; then
+    cp "tests/fixtures/$name.state.json" "$name.tfstate.json"
   else
     echo '{}' > "$name.tfstate.json"
   fi

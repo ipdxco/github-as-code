@@ -1,0 +1,32 @@
+{
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "github_repository.this[\"old\"]",
+          "mode": "managed",
+          "type": "github_repository",
+          "name": "this",
+          "index": "old",
+          "values": {"name": "old", "archived": true}
+        },
+        {
+          "address": "github_repository_collaborator.this[\"old:grace\"]",
+          "mode": "managed",
+          "type": "github_repository_collaborator",
+          "name": "this",
+          "index": "old:grace",
+          "values": {"repository": "old", "username": "grace", "permission": "push"}
+        },
+        {
+          "address": "github_team_repository.this[\"developers:old\"]",
+          "mode": "managed",
+          "type": "github_team_repository",
+          "name": "this",
+          "index": "developers:old",
+          "values": {"repository": "old", "team_id": "123", "permission": "push", "etag": ""}
+        }
+      ]
+    }
+  }
+}
