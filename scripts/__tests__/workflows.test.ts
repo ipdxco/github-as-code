@@ -18,6 +18,9 @@ type WorkflowStep = {
 type Workflow = {
   on: {
     workflow_dispatch?: unknown
+    workflow_call?: {
+      secrets?: Record<string, {required: boolean}>
+    }
   }
   jobs: Record<
     string,
@@ -36,6 +39,80 @@ function workflow(path: string): Workflow {
 }
 
 describe('workflows', () => {
+  it('uses the official app token action with the existing credentials in Fix, Sync, and Upgrade', () => {
+    const cases = [
+      {file: 'fix.yml', job: 'push', prefix: 'RW_'},
+      {file: 'sync.yml', job: 'push', prefix: 'RW_'},
+      {file: 'upgrade_reusable.yml', job: 'upgrade', prefix: ''}
+    ]
+    const expectedAction = workflow(
+      'update-members.yml'
+    ).jobs.update.steps.find(step => step.name === 'Generate app token')!.uses
+    assert.match(
+      expectedAction ?? '',
+      /^actions\/create-github-app-token@[a-f0-9]{40}$/
+    )
+    for (const {file, job, prefix} of cases) {
+      const steps = workflow(file).jobs[job].steps
+      const token = steps.find(step => step.name === 'Generate app token')!
+      assert.equal(token.uses, expectedAction)
+      assert.equal(
+        token.with?.['app-id'],
+        `\${{ secrets.${prefix}GITHUB_APP_ID }}`
+      )
+      assert.equal(
+        token.with?.['private-key'],
+        `\${{ secrets.${prefix}GITHUB_APP_PEM_FILE }}`
+      )
+      assert.equal(token.with?.owner, '${{ github.repository_owner }}')
+      assert.equal(token.with?.installation_retrieval_payload, undefined)
+      assert.equal(
+        token.with?.repositories,
+        file === 'fix.yml' ? undefined : '${{ github.event.repository.name }}'
+      )
+      assert.ok(
+        steps.some(
+          step =>
+            step.uses?.startsWith('actions/checkout@') &&
+            step.with?.token === '${{ steps.token.outputs.token }}'
+        )
+      )
+      assert.ok(steps.some(step => step.uses?.endsWith('/git-config-user')))
+    }
+  })
+
+  it('keeps Fix fork checkout separate from base-owner token selection', () => {
+    const steps = workflow('fix.yml').jobs.push.steps
+    const token = steps.find(step => step.name === 'Generate app token')!
+    const checkout = steps.find(step => step.with?.path === 'head')!
+    assert.equal(token.with?.owner, '${{ github.repository_owner }}')
+    assert.equal(token.with?.repositories, undefined)
+    assert.doesNotMatch(JSON.stringify(token.with), /pull_request/)
+    assert.equal(
+      checkout.with?.repository,
+      '${{ github.event.pull_request.head.repo.full_name || github.repository }}'
+    )
+    assert.equal(
+      checkout.with?.ref,
+      '${{ github.event.pull_request.head.sha || github.sha }}'
+    )
+    assert.equal(checkout.with?.token, '${{ steps.token.outputs.token }}')
+  })
+
+  it('accepts legacy Upgrade callers with or without the installation-ID secret', () => {
+    const secrets = workflow('upgrade_reusable.yml').on.workflow_call?.secrets
+    assert.ok(secrets)
+    assert.equal(secrets.GITHUB_APP_INSTALLATION_ID.required, false)
+    assert.equal(secrets.GITHUB_APP_ID.required, true)
+    assert.equal(secrets.GITHUB_APP_PEM_FILE.required, true)
+    const caller = YAML.parse(
+      readFileSync('../.github/workflows/upgrade.yml', 'utf8')
+    )
+    for (const name of Object.keys(caller.jobs.upgrade.secrets)) {
+      assert.ok(name in secrets)
+    }
+  })
+
   it('guards allow-destroy override steps with an environment variable', () => {
     const plan = workflow('plan.yml')
     const apply = workflow('apply.yml')
