@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- temporary manual batch member-to-outside-collaborator conversion workflow, with copyable username lists in Plan warnings and an Apply guard for membership removals retaining direct public repository access; retained team membership or direct private access still fails both Plan and Apply before workaround instructions are offered; includes conversion/Sync recovery instructions pending provider #3608 adoption
+- allow-destroy workflow environments for guarded repository and membership deletion plans/applies
 - shared action for adding a collaborator to all repositories
 - clean workflow which removes resources from state
 - information on how to handle private GitHub Management repository
@@ -23,7 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - new args for repositories and branch protection rules
 
 ### Changed
+- Fix, Sync, and reusable Upgrade now use actions/create-github-app-token; Upgrade still accepts its deprecated installation-ID secret for caller compatibility, while scripts and Terraform continue to require their installation-ID secrets
+- plan/apply workflows now publish planned/applied commit, workspace, environment, and rendered terraform plan details to workflow summaries and artifacts
+- manual access report workflow for generating the full access breakdown on demand
+- update members workflow draft run mode for summarizing member updates without creating a pull request
+- allow-destroy workspace classification now reports which member or repository removals require guarded environments
+- access report member classifications now explicitly describe the post-change access state
 - workflows: added separate GitHub Actions environments for reading organization state, writing organization state, and pushing repository changes
+- update members workflow now creates branches and pull requests with the configured GitHub App token so follow-up workflows are triggered
+- **BREAKING**: access changes action now emits only the access change comment by default; update custom usage to avoid nesting the full access breakdown in PR comments
 - workflows: pin third-party actions to latest release SHAs and replan from the merged commit before applying
 - docs: update template repository references from `github-mgmt-template` to `github-as-code`
 - scripts: update dependencies with security advisories
@@ -56,6 +66,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - switched from npm to pnpm
 
 ### Fixed
+- manual access report startup now loads reflect-metadata before resource decorators
+- Update Members commit attribution uses the configured app slug and bot user ID instead of a hard-coded name and App ID
 - repository collaborator permission detection during sync
 - GraphQL branch protection lookup now passes repository owner and name as variables
 - workflow-dispatch git user email configuration

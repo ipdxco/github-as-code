@@ -12,7 +12,8 @@ on:
       GITHUB_APP_ID:
         required: true
       GITHUB_APP_INSTALLATION_ID:
-        required: true
+        description: Deprecated; accepted for existing callers. Installation is discovered from the repository owner.
+        required: false
       GITHUB_APP_PEM_FILE:
         required: true
 
@@ -27,12 +28,12 @@ jobs:
     steps:
       - name: Generate app token
         id: token
-        uses: tibdex/github-app-token@3beb63f4bd073e61482598c45c71c1019b59b73a # v2.1.0
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
-          app_id: ${{ secrets.GITHUB_APP_ID }}
-          installation_retrieval_mode: id
-          installation_retrieval_payload: ${{ secrets.GITHUB_APP_INSTALLATION_ID }}
-          private_key: ${{ secrets.GITHUB_APP_PEM_FILE }}
+          app-id: ${{ secrets.GITHUB_APP_ID }}
+          private-key: ${{ secrets.GITHUB_APP_PEM_FILE }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
       - name: Checkout GitHub Management template
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
