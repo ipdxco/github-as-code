@@ -1,5 +1,19 @@
 ## How to...
 
+### ...convert a member to an outside collaborator while retaining repository access?
+
+The current Terraform provider deletes memberships without preserving repository access. Keeping a collaborator entry in YAML alone is not sufficient. Both Plan and Apply first reject membership removals that retain team membership or direct private repository access in the desired configuration. Once those checks pass, retained direct public repository grants produce a Plan warning; Apply blocks that change until manual conversion and Sync have completed. The workaround is not an alternative to resolving the private-access or team-membership errors.
+
+1. Keep the proposed PR open and save its diff. Review which access should remain. Avoid concurrent Apply or Sync runs during conversion.
+2. Run **Convert Member to Outside Collaborator (temporary)** from Actions with `organization` and paste the copyable list from the Plan warning into `usernames`. Comma- or whitespace-separated usernames are accepted and duplicates are removed. This runs in `write-allow-destroy`, which must have `ALLOW_DESTROY=true`, and uses the RW GitHub App installed in that organization with Members write permission.
+3. The workflow checks that all listed users are active members before calling GitHub's conversion API for each user; pending invitations must be accepted first. GitHub removes team membership and preserves repository access where its policies permit. The workflow does not selectively revoke grants, change YAML or Terraform state, run Sync, or create a PR. If a conversion fails partway through, the summary lists successful conversions and the failed user; later users are not attempted. Check live membership before retrying, omit users already converted, and run Sync for successful conversions.
+4. Run **Sync**, setting `workspaces` to the organization. Check that membership is gone and the intended repository grants remain in the synchronized state/config.
+5. Update/rebase the original PR on the synced default branch. Keep or restore the desired repository-access removals, get a fresh Plan, review it, and merge. Conversion may preserve more access than the PR intends; that PR can still remove the extra grants.
+
+If the PR was already merged and Apply failed, **save that merged PR diff and any other unapplied changes before running Sync**. Sync rewrites YAML from live GitHub and can discard intended changes that never reached GitHub. After conversion and Sync, restore those changes in a new PR and obtain a fresh Plan. Do not rerun the old Apply using its pre-conversion plan.
+
+This workaround can be removed after [provider PR #3608](https://github.com/integrations/terraform-provider-github/pull/3608) is released and adopted here. Migration must persist `downgrade_on_destroy = true` and `downgrade_to = "outside_collaborator"` in membership state before destroying the resources; upgrading the provider alone is insufficient. Verify access preservation with an integration test before removing the guard and temporary workflow.
+
 ### ...create a new resource?
 
 *NOTE*: You do not have to specify all the attributes when creating a new resource. If you don't, defaults as defined by the [GitHub Provider](https://registry.terraform.io/providers/integrations/github/latest/docs) will be used. The next `Sync` will fill out the remaining attributes in the YAML configuration file.
