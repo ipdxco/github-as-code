@@ -39,7 +39,7 @@ jobs:
           if [[ -z "${WORKSPACES}" ]]; then
             workspaces="$(ls github | jq --raw-input '[.[0:-4]]' | jq -sc add)"
           else
-            workspaces="$(echo "${WORKSPACES}" | jq --raw-input 'split(" ")')"
+            workspaces="$(echo "${WORKSPACES}" | jq -c --raw-input 'split(" ")')"
           fi
           echo "this=${workspaces}" >> $GITHUB_OUTPUT
   clean:

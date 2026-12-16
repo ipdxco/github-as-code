@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - switched from npm to pnpm
 
 ### Fixed
+- sync and clean workflows failing in Discover workspaces when the workspaces input is set
 - repository collaborator permission detection during sync
 - GraphQL branch protection lookup now passes repository owner and name as variables
 - workflow-dispatch git user email configuration
