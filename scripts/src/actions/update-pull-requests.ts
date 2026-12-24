@@ -1,5 +1,6 @@
 import {GitHub} from '../github.js'
 import {context} from '@actions/github'
+import * as core from '@actions/core'
 
 async function updatePullRequests(): Promise<void> {
   const github = await GitHub.getGitHub()
@@ -26,21 +27,30 @@ async function updatePullRequests(): Promise<void> {
       continue
     }
 
-    if (pull.base.sha === context.sha) {
-      // skip pull requests that are already up to date
-      continue
-    }
-
     try {
+      const {data: comparison} = await github.client.repos.compareCommits({
+        ...context.repo,
+        // A PR's reported base SHA may lag the current branch tip.
+        base: pull.base.ref,
+        head: pull.head.sha
+      })
+      if (comparison.behind_by === 0) {
+        // The head already contains all commits from the base branch.
+        continue
+      }
+
+      core.info(`Updating ${pull.html_url}`)
       await github.client.pulls.updateBranch({
         ...context.repo,
         pull_number: pull.number
       })
     } catch (error) {
-      // we might be unable to update the pull request if it there is a conflict
-      console.error(error)
+      // A conflict in one pull request must not block the remaining updates.
+      core.warning(
+        `Unable to update ${pull.html_url}: ${error instanceof Error ? error.message : String(error)}`
+      )
     }
   }
 }
 
-updatePullRequests()
+await updatePullRequests()
